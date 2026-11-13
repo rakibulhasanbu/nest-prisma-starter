@@ -7,7 +7,7 @@ import {
     type ExecutionContext,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import type { Request } from "express";
+import type { NodeRequest as Request } from "@nestjs/platform-node";
 import { AUTHENTICATED_ONLY_KEY } from "@/common/decorators/authenticated-only.decorator.js";
 import { PERMISSIONS_KEY, type PermissionsMetadata } from "@/common/decorators/require-permissions.decorator.js";
 import { IS_PUBLIC_KEY } from "@/common/decorators/public.decorator.js";
@@ -96,6 +96,7 @@ export class PermissionsGuard implements CanActivate {
             this.logger.error(
                 `${context.getClass().name}.${context.getHandler().name} declares no authorization — ` +
                     "add @RequirePermissions, @AuthenticatedOnly or @Public. Denying the request.",
+                { controller: context.getClass().name, handler: context.getHandler().name },
             );
             throw new ForbiddenException("You do not have permission to perform this action");
         }

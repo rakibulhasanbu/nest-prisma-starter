@@ -1,6 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Req } from "@nestjs/common";
+import {
+    Body,
+    Controller,
+    Delete,
+    Get,
+    HttpCode,
+    HttpStatus,
+    Param,
+    Post,
+    Req,
+    SerializeOptions,
+} from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import type { Request } from "express";
+import type { NodeRequest as Request } from "@nestjs/platform-node";
 import { CurrentUser } from "@/common/decorators/current-user.decorator.js";
 import { AuthenticatedOnly } from "@/common/decorators/authenticated-only.decorator.js";
 import { Public } from "@/common/decorators/public.decorator.js";
@@ -21,6 +32,12 @@ import { DeleteAccountDto } from "@/modules/auth/dto/delete-account.schema.js";
 import { TwoFactorEnableDto } from "@/modules/auth/dto/two-factor-enable.schema.js";
 import { TwoFactorDisableDto } from "@/modules/auth/dto/two-factor-disable.schema.js";
 import { TwoFactorLoginVerifyDto } from "@/modules/auth/dto/two-factor-login-verify.schema.js";
+import {
+    sessionResponseSchema,
+    sessionTokensResponseSchema,
+    signinResponseSchema,
+    signupResponseSchema,
+} from "@/modules/auth/dto/auth.response.js";
 
 @Controller("auth")
 export class AuthController {
@@ -29,6 +46,7 @@ export class AuthController {
     @Public()
     @Throttle({ default: { limit: 5, ttl: 60_000 } })
     @Post("signup")
+    @SerializeOptions({ schema: signupResponseSchema })
     signup(@Body() dto: SignupDto) {
         return this.authService.signup(dto);
     }
@@ -37,6 +55,7 @@ export class AuthController {
     @Throttle({ default: { limit: 10, ttl: 60_000 } })
     @HttpCode(HttpStatus.OK)
     @Post("signin")
+    @SerializeOptions({ schema: signinResponseSchema })
     signin(@Body() dto: SigninDto, @Req() req: Request) {
         return this.authService.signin(dto, { userAgent: req.headers["user-agent"], ipAddress: req.ip });
     }
@@ -44,6 +63,7 @@ export class AuthController {
     @Public()
     @HttpCode(HttpStatus.OK)
     @Post("refresh")
+    @SerializeOptions({ schema: sessionTokensResponseSchema })
     refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
         return this.authService.refresh(
             dto.refreshToken,
@@ -62,6 +82,7 @@ export class AuthController {
     @Public()
     @HttpCode(HttpStatus.OK)
     @Post("verify-email")
+    @SerializeOptions({ schema: sessionTokensResponseSchema })
     verifyEmail(@Body() dto: VerifyEmailDto, @Req() req: Request) {
         return this.authService.verifyEmail(
             dto.email,
@@ -103,6 +124,7 @@ export class AuthController {
     @Public()
     @HttpCode(HttpStatus.OK)
     @Post("reset-password")
+    @SerializeOptions({ schema: sessionTokensResponseSchema })
     resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request) {
         return this.authService.resetPassword(
             dto.email,
@@ -117,6 +139,7 @@ export class AuthController {
     @Throttle({ default: { limit: 10, ttl: 60_000 } })
     @HttpCode(HttpStatus.OK)
     @Post("google")
+    @SerializeOptions({ schema: sessionTokensResponseSchema })
     googleLogin(@Body() dto: GoogleLoginDto, @Req() req: Request) {
         return this.authService.loginWithGoogle(dto.idToken, {
             userAgent: req.headers["user-agent"],
@@ -155,6 +178,7 @@ export class AuthController {
 
     @AuthenticatedOnly()
     @Get("sessions")
+    @SerializeOptions({ schema: sessionResponseSchema })
     listSessions(@CurrentUser() currentUser: AuthenticatedUser) {
         return this.authService.listSessions(currentUser.id, currentUser.sessionId);
     }
@@ -198,6 +222,7 @@ export class AuthController {
     @Throttle({ default: { limit: 10, ttl: 60_000 } })
     @HttpCode(HttpStatus.OK)
     @Post("2fa/login-verify")
+    @SerializeOptions({ schema: sessionTokensResponseSchema })
     loginWithTwoFactor(@Body() dto: TwoFactorLoginVerifyDto, @Req() req: Request) {
         return this.authService.loginWithTwoFactor(
             dto.twoFactorToken,

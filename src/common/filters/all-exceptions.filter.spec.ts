@@ -44,7 +44,7 @@ describe("AllExceptionsFilter", () => {
         expect(errorSpy).not.toHaveBeenCalled();
     });
 
-    it("logs 5xx at error with the stack trace", () => {
+    it("logs 5xx at error with structured params and the stack trace", () => {
         const { host, body } = createHost();
 
         filter.catch(new Error("kaboom"), host);
@@ -55,7 +55,8 @@ describe("AllExceptionsFilter", () => {
             message: "Internal server error",
         });
         expect(errorSpy).toHaveBeenCalledOnce();
-        expect(errorSpy.mock.calls[0]?.[1]).toEqual(expect.stringContaining("kaboom"));
+        expect(errorSpy.mock.calls[0]?.[1]).toMatchObject({ statusCode: 500, code: "INTERNAL_SERVER_ERROR" });
+        expect(errorSpy.mock.calls[0]?.[2]).toEqual(expect.stringContaining("kaboom"));
     });
 
     it("never leaks the message of an unexpected error to the client", () => {

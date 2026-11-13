@@ -28,7 +28,10 @@ export class AuthCleanupTask {
         ]);
 
         if (refreshTokens + emailTokens > 0) {
-            this.logger.log(`Purged ${refreshTokens} refresh token(s), ${emailTokens} email token(s)`);
+            this.logger.log(`Purged ${refreshTokens} refresh token(s), ${emailTokens} email token(s)`, {
+                refreshTokens,
+                emailTokens,
+            });
         }
     }
 
@@ -45,7 +48,10 @@ export class AuthCleanupTask {
         const count = await this.usersService.purgeExpiredDeleted(graceDays);
 
         if (count > 0) {
-            this.logger.log(`Purged ${count} user(s) whose ${graceDays}-day deletion grace period had expired`);
+            this.logger.log(`Purged ${count} user(s) whose ${graceDays}-day deletion grace period had expired`, {
+                purgedUsers: count,
+                graceDays,
+            });
         }
     }
 }

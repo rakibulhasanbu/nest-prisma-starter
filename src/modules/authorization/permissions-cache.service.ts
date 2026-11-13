@@ -87,7 +87,12 @@ export class PermissionsCacheService implements OnModuleInit {
 
         await this.redis.client
             .set(permCacheKey(principal.userId), JSON.stringify(serializePrincipal(principal)), "EX", this.l2TtlSeconds)
-            .catch((error: Error) => this.logger.warn(`Permission cache write failed: ${error.message}`));
+            .catch((error: Error) =>
+                this.logger.warn(`Permission cache write failed: ${error.message}`, {
+                    userId: principal.userId,
+                    op: "write",
+                }),
+            );
     }
 
     /** Drops the user from every layer on every instance. Safe to call when Redis is down. */
@@ -97,7 +102,9 @@ export class PermissionsCacheService implements OnModuleInit {
         if (this.redis.isAvailable) {
             await this.redis.client
                 .del(permCacheKey(userId))
-                .catch((error: Error) => this.logger.warn(`Permission cache delete failed: ${error.message}`));
+                .catch((error: Error) =>
+                    this.logger.warn(`Permission cache delete failed: ${error.message}`, { userId, op: "delete" }),
+                );
         }
 
         await this.redis.publish(PERM_INVALIDATION_CHANNEL, userId);

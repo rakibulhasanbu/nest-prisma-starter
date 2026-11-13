@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import type { NestExpressApplication } from "@nestjs/platform-express";
+import type { NestNodeApplication } from "@nestjs/platform-node";
 import { Test, type TestingModule } from "@nestjs/testing";
 import * as argon2 from "argon2";
 import request from "supertest";
@@ -8,6 +8,8 @@ import { AppModule } from "@/app.module.js";
 import { PERMISSIONS } from "@/common/authorization/permissions.constant.js";
 import { SYSTEM_ROLE_IDS } from "@/common/authorization/system-roles.constant.js";
 import { configureApp } from "@/config/configure-app.js";
+import { createAppOptions, createHttpAdapter } from "@/config/create-app.js";
+import { validateEnv } from "@/config/env.schema.js";
 import { UserStatus } from "@/database/generated/prisma/enums.js";
 import { PrismaService } from "@/database/prisma.service.js";
 import { RedisService } from "@/integrations/redis/redis.service.js";
@@ -36,7 +38,7 @@ const ROLE_PREFIX = "e2e-role-";
  * between tests.
  */
 describe("Auth and admin flows (e2e)", () => {
-    let app: NestExpressApplication;
+    let app: NestNodeApplication;
     let prisma: PrismaService;
     let users: UsersService;
     let emailTokens: EmailTokensService;
@@ -47,7 +49,10 @@ describe("Auth and admin flows (e2e)", () => {
             imports: [AppModule],
         }).compile();
 
-        app = configureApp(moduleFixture.createNestApplication<NestExpressApplication>());
+        const env = validateEnv(process.env);
+        app = configureApp(
+            moduleFixture.createNestApplication<NestNodeApplication>(createHttpAdapter(env), createAppOptions(env)),
+        );
         await app.init();
 
         prisma = app.get(PrismaService);
@@ -119,6 +124,25 @@ describe("Auth and admin flows (e2e)", () => {
             expect(me).not.toHaveProperty("password");
             expect(me).not.toHaveProperty("twoFactorSecret");
         });
+
+        it("only sends allowlisted fields — internal counters and secrets are stripped by the response schema", async () => {
+            const { email } = await createUser();
+            const { accessToken } = await signIn(email);
+
+            const me = (await authed("get", "/users/me", accessToken).expect(200)).body.data;
+
+            for (const key of [
+                "password",
+                "twoFactorSecret",
+                "twoFactorRecoveryCodes",
+                "twoFactorLastUsedStep",
+                "permVersion",
+                "tokenVersion",
+                "roles",
+            ]) {
+                expect(me).not.toHaveProperty(key);
+            }
+        });
     });
 
     describe("/users/me/notifications", () => {
@@ -161,6 +185,8 @@ describe("Auth and admin flows (e2e)", () => {
 
             const fromFirst = await authed("get", "/auth/sessions", first.accessToken).expect(200);
             const sessions = fromFirst.body.data as { id: string; isCurrent: boolean }[];
+            // The stored credential never leaves the server, even hashed.
+            expect(sessions.every(session => !("tokenHash" in session))).toBe(true);
 
             expect(sessions).toHaveLength(2);
             expect(sessions.filter(session => session.isCurrent)).toHaveLength(1);

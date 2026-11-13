@@ -1,6 +1,7 @@
-import { VersioningType } from "@nestjs/common";
+import { StandardSchemaSerializerInterceptor, VersioningType } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type { NestExpressApplication } from "@nestjs/platform-express";
+import { Reflector } from "@nestjs/core";
+import type { NestNodeApplication } from "@nestjs/platform-node";
 import helmet from "helmet";
 import { AllExceptionsFilter } from "@/common/filters/all-exceptions.filter.js";
 import { TransformResponseInterceptor } from "@/common/interceptors/transform-response.interceptor.js";
@@ -12,15 +13,8 @@ import type { Env } from "@/config/env.schema.js";
  * boots the same app the server does. Tests that configured themselves were the
  * reason a route could pass under `/` and 404 under `/api/v1` in production.
  */
-export function configureApp(app: NestExpressApplication): NestExpressApplication {
+export function configureApp(app: NestNodeApplication): NestNodeApplication {
     const configService = app.get<ConfigService<Env, true>>(ConfigService);
-
-    // Must be set before anything reads `req.ip` — the throttler keys on it and
-    // refresh tokens record it against the session.
-    const trustProxy = configService.get("TRUST_PROXY", { infer: true });
-    if (trustProxy !== undefined) {
-        app.set("trust proxy", trustProxy);
-    }
 
     // Baseline response headers: HSTS, nosniff, frame denial, and dropping the
     // X-Powered-By giveaway. Registered before CORS so it covers every response.
@@ -29,7 +23,13 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
     app.enableCors(buildCorsOptions(configService));
 
     app.useGlobalFilters(new AllExceptionsFilter());
-    app.useGlobalInterceptors(new TransformResponseInterceptor());
+    // Order matters: the first interceptor is the outermost, so on the way out the
+    // serializer sees the handler's raw value (and its `@SerializeOptions` schema
+    // strips anything not allowlisted) before the envelope wraps it in `{ data }`.
+    app.useGlobalInterceptors(
+        new TransformResponseInterceptor(),
+        new StandardSchemaSerializerInterceptor(app.get(Reflector)),
+    );
     // Without this, SIGTERM skips onModuleDestroy: Prisma and Redis connections
     // are left hanging and in-flight requests are cut mid-response on every deploy.
     app.enableShutdownHooks();

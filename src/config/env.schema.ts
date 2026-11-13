@@ -9,18 +9,20 @@ const baseEnvSchema = z.object({
     REDIS_URL: z.url().default("redis://localhost:6379"),
 
     /**
-     * Express's `trust proxy`. Leave unset when the app is exposed directly: the
-     * rate limiter keys on `req.ip`, and trusting a forwarding header nobody
-     * strips would let a client spoof its own address. Behind a load balancer the
+     * Proxies whose `X-Forwarded-*` headers are trusted (the Node adapter's
+     * `trustProxy`). Leave unset when the app is exposed directly: the rate
+     * limiter keys on `req.ip`, and trusting a forwarding header nobody strips
+     * would let a client spoof its own address. Behind a load balancer the
      * opposite holds — without this every request carries the proxy's address, so
      * the whole deployment shares one rate-limit bucket and session IPs are noise.
-     * Accepts `true`/`false`, a hop count ("1"), or an Express subnet expression
-     * ("loopback", "10.0.0.0/8").
+     * Accepts `true`/`false` or subnets ("loopback", "10.0.0.0/8", comma-separated).
+     * A hop count is rejected: the adapter cannot tell a proxy from a client that
+     * sends its own `X-Forwarded-For`, so a count would be silently unsafe.
      */
     TRUST_PROXY: z
         .string()
         .optional()
-        .transform(value => {
+        .transform((value, ctx) => {
             const trimmed = value?.trim();
 
             if (!trimmed) {
@@ -29,9 +31,20 @@ const baseEnvSchema = z.object({
             if (trimmed === "true" || trimmed === "false") {
                 return trimmed === "true";
             }
+            if (/^\d+$/.test(trimmed)) {
+                ctx.addIssue({
+                    code: "custom",
+                    message:
+                        "TRUST_PROXY no longer accepts a hop count; use true or the proxy subnet(s), e.g. 10.0.0.0/8",
+                });
+                return z.NEVER;
+            }
 
-            return /^\d+$/.test(trimmed) ? Number(trimmed) : trimmed;
+            return trimmed;
         }),
+
+    /** `json` for one JSON object per line (log pipelines); `pretty` for local reading. Defaults to json in production. */
+    LOG_FORMAT: z.enum(["json", "pretty"]).optional(),
 
     CORS_ORIGINS: z
         .string()

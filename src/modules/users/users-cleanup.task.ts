@@ -18,7 +18,10 @@ export class UsersCleanupTask {
         const graceDays = this.configService.get("DELETED_USER_GRACE_DAYS", { infer: true });
         const count = await this.usersService.purgeExpiredDeleted(graceDays);
         if (count > 0) {
-            this.logger.log(`Purged ${count} soft-deleted user(s) past the ${graceDays}-day grace period`);
+            this.logger.log(`Purged ${count} soft-deleted user(s) past the ${graceDays}-day grace period`, {
+                purgedUsers: count,
+                graceDays,
+            });
         }
     }
 }

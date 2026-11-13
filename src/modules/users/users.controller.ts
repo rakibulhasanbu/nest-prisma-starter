@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Patch } from "@nestjs/common";
+import { Body, Controller, Get, NotFoundException, Patch, SerializeOptions } from "@nestjs/common";
 import { AuthenticatedOnly } from "@/common/decorators/authenticated-only.decorator.js";
 import { CurrentUser } from "@/common/decorators/current-user.decorator.js";
 import type { AuthenticatedUser } from "@/common/types/authenticated-request.type.js";
@@ -6,6 +6,7 @@ import { UpdateMeDto } from "@/modules/users/dto/update-me.schema.js";
 import { UpdateNotificationPreferencesDto } from "@/modules/users/dto/update-notification-preferences.schema.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { toCurrentUser } from "@/modules/users/users.mapper.js";
+import { currentUserResponseSchema } from "@/modules/users/dto/user.response.js";
 
 /** Every route here acts on the caller's own account, so no permission is required beyond being signed in. */
 @AuthenticatedOnly()
@@ -14,6 +15,7 @@ export class UsersController {
     constructor(private readonly usersService: UsersService) {}
 
     @Get("me")
+    @SerializeOptions({ schema: currentUserResponseSchema })
     async getMe(@CurrentUser() currentUser: AuthenticatedUser) {
         const user = await this.usersService.findActiveById(currentUser.id);
         if (!user) {
@@ -23,6 +25,7 @@ export class UsersController {
     }
 
     @Patch("me")
+    @SerializeOptions({ schema: currentUserResponseSchema })
     async updateMe(@CurrentUser() currentUser: AuthenticatedUser, @Body() dto: UpdateMeDto) {
         const user = await this.usersService.updateProfile(currentUser.id, dto);
         return toCurrentUser(user, currentUser);

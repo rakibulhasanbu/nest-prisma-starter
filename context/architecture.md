@@ -14,6 +14,11 @@ src/
 
 do not add index.ts type files where all files export didnt need that.
 
+HTTP runs on `@nestjs/platform-node` (plain `node:http`, no Express). Factory-time
+options (adapter, `trustProxy`, logger, route-conflict policy) live in
+`src/config/create-app.ts`; global setup in `src/config/configure-app.ts`. Both
+`main.ts` and the e2e suite use them.
+
 use zod strictObject when create schema and then nestjs-zod use this to convert class dto and use in the controller and in the service use dto type which is create from the schema
 
 Response convention: Paginated endpoints must return {data, meta:{page,limit,total}} from the service layer.
@@ -36,7 +41,12 @@ Personal details live in the `user_profiles` table and are nested under
 `gender` is a 400.
 
 `toPublicUser` is the only way a `User` reaches a client, and it drops every
-secret. It adds `hasPassword`, so a client can offer set-password to Google-only
+secret. On top of that, every user/session/token endpoint declares a response
+schema (`@SerializeOptions({ schema })`, schemas in `dto/*.response.ts`) that the
+global `StandardSchemaSerializerInterceptor` applies: response schemas are plain
+`z.object` allowlists (unknown keys are stripped, not rejected), so a new column
+never reaches a client unless it is added there. `permVersion`/`tokenVersion`
+are internal and not in the response. It adds `hasPassword`, so a client can offer set-password to Google-only
 accounts instead of change-password.
 
 `/users/me` alone returns `permissions[]` and `maxRank` via `toCurrentUser` —

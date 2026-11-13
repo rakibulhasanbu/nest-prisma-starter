@@ -1,12 +1,5 @@
-import {
-    ArgumentsHost,
-    Catch,
-    ExceptionFilter,
-    HttpException,
-    HttpStatus,
-    Logger,
-} from "@nestjs/common";
-import { Request, Response } from "express";
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from "@nestjs/common";
+import type { NodeRequest as Request, NodeResponse as Response } from "@nestjs/platform-node";
 import { ZodValidationException } from "nestjs-zod";
 import { Prisma } from "@/database/generated/prisma/client.js";
 import type { ApiErrorResponse } from "@/common/types/api-response.type.js";
@@ -26,13 +19,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
             exception instanceof Error ? exception.message : String(exception)
         }`;
 
+        // Structured params: in JSON log mode these land as indexable fields, so
+        // "all 409s on /auth/signup" is a query rather than a regex over sentences.
+        const params = { method: request.method, path: request.url, statusCode: body.statusCode, code: body.code };
+
         // 4xx is the client saying something wrong, not the server breaking. A
         // stack trace per bad password or missing row buries the 5xx that matter
         // and costs real money in log ingestion.
         if (body.statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
-            this.logger.error(message, exception instanceof Error ? exception.stack : undefined);
+            this.logger.error(message, params, exception instanceof Error ? exception.stack : undefined);
         } else {
-            this.logger.warn(message);
+            this.logger.warn(message, params);
         }
 
         response.status(body.statusCode).json(body);
@@ -47,7 +44,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
                 statusCode: HttpStatus.BAD_REQUEST,
                 code: "VALIDATION_ERROR",
                 message: issues[0]?.message ?? "Validation failed",
-                details: issues.map((issue) => ({
+                details: issues.map(issue => ({
                     field: issue.path.join("."),
                     message: issue.message,
                 })),
