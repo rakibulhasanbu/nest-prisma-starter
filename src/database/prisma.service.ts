@@ -7,7 +7,15 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     private readonly logger = new Logger(PrismaService.name);
 
     constructor() {
-        super({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+        super({
+            adapter: new PrismaPg({
+                connectionString: process.env.DATABASE_URL,
+                // Bounded pool + timeouts: fail fast under load instead of queueing forever.
+                max: 10,
+                idleTimeoutMillis: 30_000,
+                connectionTimeoutMillis: 5_000,
+            }),
+        });
     }
 
     async onModuleInit() {
